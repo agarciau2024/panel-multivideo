@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Panel multivideo</title>
-<meta name="claude:search" content="Panel para ver varios videos de YouTube a la vez en una cuadrícula ajustable de hasta nueve reproductores. Se pegan enlaces o IDs, se controlan todos juntos (reproducir, pausar, silenciar, volumen) y se puede ampliar uno. Estilo sala de control oscura, tipo videowall.">
+<meta name="claude:search" content="Panel para ver varios videos de YouTube a la vez en una cuadrícula ajustable de hasta nueve reproductores. Se pegan enlaces o IDs, se controlan todos juntos (reproducir, pausar, silenciar, volumen, velocidad 2x por defecto) y se puede ampliar uno. Estilo sala de control oscura, tipo videowall.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -54,7 +54,7 @@ footer{color:var(--mute);font-size:13px;padding:8px max(3vw,16px) 24px}
 <header>
   <div>
     <h1>Panel multivideo</h1>
-    <p>Varios videos de YouTube en una sola pantalla, con control conjunto.</p>
+    <p>Varios videos de YouTube en una sola pantalla, con control conjunto. Todos arrancan a velocidad 2x.</p>
   </div>
   <div class="msg" id="count">0 de 9 videos</div>
 </header>
@@ -82,6 +82,11 @@ footer{color:var(--mute);font-size:13px;padding:8px max(3vw,16px) 24px}
     <button id="muteAll">Silenciar todos</button>
     <button id="unmuteAll">Activar sonido</button>
     <label for="vol">Volumen <input type="range" id="vol" min="0" max="100" value="60"></label>
+    <label for="rate">Velocidad
+      <select id="rate">
+        <option value="0.5">0.5x</option><option value="1">1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2" selected>2x</option>
+      </select>
+    </label>
     <span class="sep"></span>
     <label for="cols">Columnas
       <select id="cols">
@@ -124,7 +129,7 @@ function parse(t){
   return out;
 }
 
-function save(){try{localStorage.setItem(KEY,JSON.stringify({ids,cols:$('#cols').value,vol:$('#vol').value}))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({ids,cols:$('#cols').value,rate:$('#rate').value,vol:$('#vol').value}))}catch(e){}}
 
 function cols(){
   const v=$('#cols').value;
@@ -132,6 +137,7 @@ function cols(){
   grid.style.setProperty('--cols',n);
 }
 
+const rate=()=>+$('#rate').value||2;
 function each(fn){for(const p of players){try{p&&p.ready&&fn(p)}catch(e){}}}
 
 function build(){
@@ -155,9 +161,9 @@ function mount(){
     const p=new YT.Player('p'+i,{videoId:id,
       playerVars:{rel:0,playsinline:1,autoplay:0,loop:0,origin:location.origin.startsWith('http')?location.origin:undefined},
       events:{
-        onReady:e=>{p.ready=true;e.target.setVolume(vol);
+        onReady:e=>{p.ready=true;e.target.setVolume(vol);e.target.setPlaybackRate(rate());
           const d=e.target.getVideoData();$('#tt'+i).textContent=d&&d.title?d.title:id;},
-        onStateChange:e=>{$('#t'+i).classList.toggle('on',e.data===1)},
+        onStateChange:e=>{$('#t'+i).classList.toggle('on',e.data===1);if(e.data===1&&e.target.getPlaybackRate()!==rate())e.target.setPlaybackRate(rate())},
         onError:e=>{$('#tt'+i).textContent='No se puede reproducir aquí (código '+e.data+')'}
       }});
     return p;
@@ -186,6 +192,7 @@ $('#restart').onclick=()=>each(p=>{p.seekTo(0,true);p.pauseVideo()});
 $('#muteAll').onclick=()=>each(p=>p.mute());
 $('#unmuteAll').onclick=()=>each(p=>p.unMute());
 $('#vol').oninput=e=>{each(p=>p.setVolume(+e.target.value));save()};
+$('#rate').onchange=()=>{each(p=>p.setPlaybackRate(rate()));save()};
 $('#cols').onchange=()=>{save();if(focus===null)cols()};
 $('#unfocus').onclick=()=>setFocus(null);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&focus!==null)setFocus(null)});
@@ -202,6 +209,7 @@ try{
   const s=JSON.parse(localStorage.getItem(KEY)||'{}');
   if(s.cols)$('#cols').value=s.cols;
   if(s.vol)$('#vol').value=s.vol;
+  if(s.rate)$('#rate').value=s.rate;
   if(Array.isArray(s.ids)){ids=s.ids.filter(x=>/^[\w-]{11}$/.test(x)).slice(0,9);$('#urls').value=ids.map(x=>'https://youtu.be/'+x).join('\n')}
 }catch(e){}
 build();
