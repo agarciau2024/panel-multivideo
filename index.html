@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Panel multivideo</title>
+<meta name="claude:search" content="Panel para ver varios videos de YouTube a la vez en una cuadrícula ajustable de hasta nueve reproductores. Se pegan enlaces o IDs, se controlan todos juntos (reproducir, pausar, silenciar, volumen) y se puede ampliar uno. Estilo sala de control oscura, tipo videowall.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#111214;--panel:#1b1c20;--line:#2c2e34;--ink:#f3f3f1;--mute:#a4a6ad;--acc:#ff3b30;--ok:#e6f5c8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:20px max(3vw,16px) 12px}
+h1{font:700 clamp(28px,3.4vw,44px)/1.05 "Inter Tight",Inter,sans-serif;margin:0}
+header p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.wrap{padding:0 max(3vw,16px) 24px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:12px}
+.bar .sep{width:1px;height:28px;background:var(--line);margin:0 4px}
+button,select{font:500 15px Inter,sans-serif;color:var(--ink);background:#26282e;border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{background:#30333a}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.pri:hover{background:#e2322a}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+label{color:var(--mute);font-size:14px;display:flex;align-items:center;gap:8px}
+input[type=range]{accent-color:var(--acc);width:120px}
+textarea{width:100%;min-height:96px;font:16px/1.4 Inter,sans-serif;color:var(--ink);background:#141518;border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+details.load{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:12px}
+details.load summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.msg{color:var(--mute);font-size:14px}
+.warn{background:#3a1d1b;border:1px solid #7a2d27;color:#ffd9d5;border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:15px}
+.warn code{background:#00000040;padding:1px 5px;border-radius:4px}
+#grid{display:grid;gap:10px;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr))}
+.tile{background:#000;border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.tile.on{border-color:var(--acc)}
+.tile .vid{position:relative;aspect-ratio:16/9;background:#000}
+.tile .vid>*{position:absolute;inset:0;width:100%;height:100%;border:0}
+.tile .cap{display:flex;gap:6px;align-items:center;padding:6px 8px;background:var(--panel)}
+.tile .t{flex:1;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .n{font:600 13px "Inter Tight",sans-serif;color:var(--mute);width:1.6em}
+.tile .cap button{min-height:36px;padding:0 10px;font-size:13px}
+#grid.focus{grid-template-columns:repeat(4,minmax(0,1fr))}
+#grid.focus .tile.big{grid-column:1/-1;order:-1}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:clamp(24px,6vw,64px);text-align:center;color:var(--mute)}
+.empty b{display:block;color:var(--ink);font:700 clamp(22px,2.6vw,32px)/1.1 "Inter Tight",sans-serif;margin-bottom:8px}
+footer{color:var(--mute);font-size:13px;padding:8px max(3vw,16px) 24px}
+@media(max-width:700px){#grid{--cols:1!important}#grid.focus{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Panel multivideo</h1>
+    <p>Varios videos de YouTube en una sola pantalla, con control conjunto.</p>
+  </div>
+  <div class="msg" id="count">0 de 9 videos</div>
+</header>
+
+<div class="wrap">
+  <div class="warn" id="fileWarn" hidden>
+    Abriste este archivo con doble clic (<code>file://</code>). YouTube suele bloquear sus reproductores así (error 153). Ábrelo desde un servidor: en la carpeta del archivo ejecuta <code>python3 -m http.server</code> y entra a <code>http://localhost:8000/multivideo.html</code>, o súbelo a GitHub Pages o Netlify.
+  </div>
+
+  <details class="load" id="loadBox" open>
+    <summary>Videos (pega enlaces o IDs, uno por línea)</summary>
+    <textarea id="urls" placeholder="https://www.youtube.com/watch?v=...&#10;https://youtu.be/...&#10;https://www.youtube.com/shorts/..."></textarea>
+    <div class="row">
+      <button class="pri" id="load">Cargar videos</button>
+      <button id="clear">Vaciar</button>
+      <span class="msg" id="loadMsg">Admite enlaces watch, youtu.be, shorts, live, embed o el ID de 11 caracteres. Máximo 9.</span>
+    </div>
+  </details>
+
+  <div class="bar" role="toolbar" aria-label="Controles globales">
+    <button class="pri" id="playAll">Reproducir todos</button>
+    <button id="pauseAll">Pausar todos</button>
+    <button id="restart">Volver al inicio</button>
+    <span class="sep"></span>
+    <button id="muteAll">Silenciar todos</button>
+    <button id="unmuteAll">Activar sonido</button>
+    <label for="vol">Volumen <input type="range" id="vol" min="0" max="100" value="60"></label>
+    <span class="sep"></span>
+    <label for="cols">Columnas
+      <select id="cols">
+        <option value="auto">Automático</option>
+        <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4 (pequeño)</option><option value="5">5 (mini)</option>
+      </select>
+    </label>
+    <button id="unfocus" hidden>Salir de ampliado</button>
+  </div>
+
+  <div id="grid"></div>
+  <div class="empty" id="empty"><b>Pega tus enlaces arriba para armar la cuadrícula</b>Hasta 9 videos. Luego usa los controles globales o amplía uno con su botón.</div>
+</div>
+<footer>Usa el reproductor oficial de YouTube. Los videos no se reproducen solos ni en bucle: todo arranca cuando tú lo indicas. Atajo: Esc sale del modo ampliado.</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const grid=$('#grid'),empty=$('#empty'),KEY='multivideo.v1';
+let ids=[],players=[],focus=null,apiReady=false;
+
+if(location.protocol==='file:')$('#fileWarn').hidden=false;
+
+function parse(t){
+  const out=[];
+  for(const raw of t.split(/[\s,]+/)){
+    const s=raw.trim();if(!s)continue;
+    let id=null;
+    if(/^[\w-]{11}$/.test(s))id=s;
+    else{
+      try{
+        const u=new URL(s.startsWith('http')?s:'https://'+s);
+        if(u.hostname.includes('youtu.be'))id=u.pathname.slice(1,12);
+        else if(u.searchParams.get('v'))id=u.searchParams.get('v');
+        else{const m=u.pathname.match(/\/(shorts|embed|live|v)\/([\w-]{11})/);if(m)id=m[2]}
+      }catch(e){}
+    }
+    if(id&&/^[\w-]{11}$/.test(id))out.push(id);
+  }
+  return out;
+}
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify({ids,cols:$('#cols').value,vol:$('#vol').value}))}catch(e){}}
+
+function cols(){
+  const v=$('#cols').value;
+  const n=v==='auto'?(ids.length<=1?1:ids.length<=4?2:3):+v;
+  grid.style.setProperty('--cols',n);
+}
+
+function each(fn){for(const p of players){try{p&&p.ready&&fn(p)}catch(e){}}}
+
+function build(){
+  each(p=>p.destroy());
+  players=[];focus=null;grid.classList.remove('focus');$('#unfocus').hidden=true;
+  grid.innerHTML=ids.map((id,i)=>`<div class="tile" id="t${i}">
+    <div class="vid"><div id="p${i}"></div></div>
+    <div class="cap"><span class="n">${i+1}</span><span class="t" id="tt${i}">Cargando…</span>
+      <button data-a="solo" data-i="${i}" title="Escuchar solo este">Solo audio</button>
+      <button data-a="big" data-i="${i}">Ampliar</button>
+      <button data-a="del" data-i="${i}" aria-label="Quitar video ${i+1}">Quitar</button></div></div>`).join('');
+  empty.hidden=ids.length>0;
+  $('#count').textContent=ids.length+' de 9 videos';
+  cols();
+  if(apiReady)mount();
+}
+
+function mount(){
+  const vol=+$('#vol').value;
+  players=ids.map((id,i)=>{
+    const p=new YT.Player('p'+i,{videoId:id,
+      playerVars:{rel:0,playsinline:1,autoplay:0,loop:0,origin:location.origin.startsWith('http')?location.origin:undefined},
+      events:{
+        onReady:e=>{p.ready=true;e.target.setVolume(vol);
+          const d=e.target.getVideoData();$('#tt'+i).textContent=d&&d.title?d.title:id;},
+        onStateChange:e=>{$('#t'+i).classList.toggle('on',e.data===1)},
+        onError:e=>{$('#tt'+i).textContent='No se puede reproducir aquí (código '+e.data+')'}
+      }});
+    return p;
+  });
+}
+
+window.onYouTubeIframeAPIReady=()=>{apiReady=true;if(ids.length)mount()};
+
+function setFocus(i){
+  document.querySelectorAll('.tile.big').forEach(t=>t.classList.remove('big'));
+  if(i===null||focus===i){focus=null;grid.classList.remove('focus');$('#unfocus').hidden=true;cols();return}
+  focus=i;grid.classList.add('focus');$('#t'+i).classList.add('big');$('#unfocus').hidden=false;
+  $('#t'+i).scrollIntoView({block:'start',behavior:'smooth'});
+}
+
+$('#load').onclick=()=>{
+  const all=parse($('#urls').value);
+  ids=all.slice(0,9);
+  $('#loadMsg').textContent=all.length>9?`Se cargaron 9 de ${all.length}; el máximo es 9.`:ids.length?`${ids.length} video(s) cargado(s).`:'No encontré enlaces o IDs válidos.';
+  save();build();
+};
+$('#clear').onclick=()=>{$('#urls').value='';ids=[];save();build();$('#loadMsg').textContent='Lista vacía.'};
+$('#playAll').onclick=()=>each(p=>p.playVideo());
+$('#pauseAll').onclick=()=>each(p=>p.pauseVideo());
+$('#restart').onclick=()=>each(p=>{p.seekTo(0,true);p.pauseVideo()});
+$('#muteAll').onclick=()=>each(p=>p.mute());
+$('#unmuteAll').onclick=()=>each(p=>p.unMute());
+$('#vol').oninput=e=>{each(p=>p.setVolume(+e.target.value));save()};
+$('#cols').onchange=()=>{save();if(focus===null)cols()};
+$('#unfocus').onclick=()=>setFocus(null);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&focus!==null)setFocus(null)});
+
+grid.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const i=+b.dataset.i;
+  if(b.dataset.a==='big')setFocus(i);
+  if(b.dataset.a==='solo')players.forEach((p,j)=>{try{if(p.ready)j===i?p.unMute():p.mute()}catch(_){}});
+  if(b.dataset.a==='del'){ids.splice(i,1);$('#urls').value=ids.map(x=>'https://youtu.be/'+x).join('\n');save();build()}
+});
+
+try{
+  const s=JSON.parse(localStorage.getItem(KEY)||'{}');
+  if(s.cols)$('#cols').value=s.cols;
+  if(s.vol)$('#vol').value=s.vol;
+  if(Array.isArray(s.ids)){ids=s.ids.filter(x=>/^[\w-]{11}$/.test(x)).slice(0,9);$('#urls').value=ids.map(x=>'https://youtu.be/'+x).join('\n')}
+}catch(e){}
+build();
+
+const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.body.appendChild(tag);
+}
+</script>
+</body>
+</html>
